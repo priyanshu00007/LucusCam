@@ -1,0 +1,6 @@
+{
+  "name": "LumenCam",
+  "description": "Pro mobile camera and darkroom with zero-lag film and HDR filters, portrait bokeh, manual controls, grids, slow-motion video, and creator tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
