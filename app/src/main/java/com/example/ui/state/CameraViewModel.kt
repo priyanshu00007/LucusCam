@@ -63,10 +63,11 @@ data class CameraUiState(
     val flashMode: FlashModeOption = FlashModeOption.OFF,
     val timerOption: TimerOption = TimerOption.OFF,
     val countdownValue: Int = 0,
-    val showHorizonLevel: Boolean = true,
+    val showHorizonLevel: Boolean = false,
     val showHistogram: Boolean = false,
     val showZebraClipping: Boolean = false,
     val showSafeZones: Boolean = false,
+    val manualSafeZones: Boolean = false,
     val showRetroDateStamp: Boolean = false,
     val mirrorFrontCamera: Boolean = true,
 
@@ -78,6 +79,7 @@ data class CameraUiState(
     val adjustments: ColorAdjustments = ColorAdjustments(),
     val customRecipes: List<CustomRecipe> = emptyList(),
     val activeDrawer: ActivePanel = ActivePanel.NONE,
+    val lastSheetTab: ActivePanel = ActivePanel.FILTERS,
 
     // Portrait
     val portraitSettings: PortraitSettings = PortraitSettings(),
@@ -212,34 +214,24 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectMode(mode: CaptureMode) {
-        _uiState.update { state ->
-            val newDrawer = when (mode) {
-                CaptureMode.PRO -> ActivePanel.PRO_DIALS
-                CaptureMode.PORTRAIT -> ActivePanel.PORTRAIT
-                else -> if (state.activeDrawer == ActivePanel.PRO_DIALS || state.activeDrawer == ActivePanel.PORTRAIT) {
-                    ActivePanel.NONE
-                } else state.activeDrawer
-            }
-            val newRatio = when (mode) {
-                CaptureMode.VIDEO, CaptureMode.SLOMO, CaptureMode.CREATOR -> AspectRatioOption.RATIO_9_16
-                else -> if (state.aspectRatio == AspectRatioOption.RATIO_9_16) AspectRatioOption.RATIO_4_3 else state.aspectRatio
-            }
-            val newSafe = mode == CaptureMode.CREATOR || state.showSafeZones
-            val newTeleprompter = state.teleprompter.copy(
-                enabled = mode == CaptureMode.CREATOR && state.teleprompter.enabled
-            )
-            state.copy(
-                mode = mode,
-                activeDrawer = newDrawer,
-                aspectRatio = newRatio,
-                showSafeZones = if (mode == CaptureMode.CREATOR) true else state.showSafeZones,
-                teleprompter = newTeleprompter
-            )
-        }
+        _uiState.update { applyCaptureMode(it, mode) }
     }
 
     fun togglePanel(panel: ActivePanel) {
-        _uiState.update { it.copy(activeDrawer = if (it.activeDrawer == panel) ActivePanel.NONE else panel) }
+        _uiState.update {
+            if (it.activeDrawer == panel) it.copy(activeDrawer = ActivePanel.NONE)
+            else it.copy(activeDrawer = panel, lastSheetTab = panel)
+        }
+    }
+
+    fun setSheetTab(tab: ActivePanel) {
+        _uiState.update { it.copy(activeDrawer = tab, lastSheetTab = tab) }
+    }
+
+    fun toggleMoreSheet() {
+        _uiState.update {
+            it.copy(activeDrawer = if (it.activeDrawer != ActivePanel.NONE) ActivePanel.NONE else it.lastSheetTab)
+        }
     }
 
     fun closePanels() {
@@ -312,7 +304,13 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleSafeZones() {
-        _uiState.update { it.copy(showSafeZones = !it.showSafeZones) }
+        _uiState.update {
+            val next = !it.showSafeZones
+            it.copy(
+                showSafeZones = next,
+                manualSafeZones = if (it.mode == CaptureMode.CREATOR) it.manualSafeZones else next
+            )
+        }
     }
 
     fun toggleAutoEnhanceHdr() {

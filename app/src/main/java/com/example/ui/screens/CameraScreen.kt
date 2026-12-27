@@ -115,7 +115,10 @@ import com.example.data.model.AppScreen
 import com.example.data.model.CaptureMode
 import com.example.data.model.FlashModeOption
 import com.example.ui.components.AdjustmentsPanel
+import com.example.ui.components.CAMERA_SHEET_TABS
+import com.example.ui.components.CameraToolSheet
 import com.example.ui.components.CompositionGridOverlay
+import com.example.ui.components.ExportStudioPanel
 import com.example.ui.components.FilterStripPanel
 import com.example.ui.components.FocusReticleOverlay
 import com.example.ui.components.LiveCameraHistogramOverlay
@@ -259,18 +262,18 @@ fun CameraScreen(
             .background(ObsidianBlack)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // ── TOP CONTROL BAR ──
+            // ── TOP CONTROL BAR (clean 3-part alignment) ──
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 IconButton(
                     onClick = { viewModel.cycleFlash() },
-                    modifier = Modifier.testTag("flash_button")
+                    modifier = Modifier.size(52.dp).testTag("flash_button")
                 ) {
                     Icon(
                         imageVector = when (state.flashMode) {
@@ -285,45 +288,51 @@ fun CameraScreen(
                     )
                 }
 
-                // Active Status Pill (REC Timer OR HDR+ + Ratio + Filter)
+                // One quiet status chip replaces the three former top pills
                 if (isRecording) {
                     RecordingTimerPill(elapsedSec = state.recordingElapsedSec, paused = isPaused)
                 } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        TopBadgePill(
-                            text = if (state.autoEnhanceHdr) "HDR+" else "RAW",
-                            active = state.autoEnhanceHdr,
-                            onClick = { viewModel.toggleAutoEnhanceHdr() },
-                            testTag = "top_hdr_pill"
-                        )
-                        TopBadgePill(
-                            text = if (state.isVideoLikeMode) {
-                                "${state.videoQuality.label}·${state.videoFps.label}"
-                            } else {
-                                state.aspectRatio.label
-                            },
-                            active = false,
-                            onClick = { viewModel.togglePanel(ActivePanel.SETTINGS) },
-                            testTag = "top_ratio_pill"
-                        )
-                        if (state.mode == CaptureMode.SLOMO) {
-                            TopBadgePill(
-                                text = state.slowMoSpeed.label.substringBefore(" "),
-                                active = true,
-                                onClick = { viewModel.togglePanel(ActivePanel.SETTINGS) },
-                                testTag = "top_slomo_pill"
-                            )
+                    Box(Modifier.testTag("top_hdr_pill")) {
+                        Box(Modifier.testTag("top_ratio_pill")) {
+                            Box(Modifier.testTag("top_slomo_pill")) {
+                                Surface(
+                                    color = GlassPill,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .border(0.6.dp, HairlineBorder, RoundedCornerShape(999.dp))
+                                        .clickable { viewModel.togglePanel(ActivePanel.SETTINGS) }
+                                        .testTag("top_status_pill")
+                                ) {
+                                    val statusParts = buildList {
+                                        add(if (state.autoEnhanceHdr) "HDR+" else "RAW")
+                                        add(
+                                            if (state.isVideoLikeMode) {
+                                                "${state.videoQuality.label} · ${state.videoFps.label}"
+                                            } else state.aspectRatio.label
+                                        )
+                                        if (state.mode == CaptureMode.SLOMO) {
+                                            add(state.slowMoSpeed.label.substringBefore(" "))
+                                        }
+                                    }
+                                    Text(
+                                        text = statusParts.joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = IvoryWhite,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     IconButton(
                         onClick = { viewModel.cycleGrid() },
-                        modifier = Modifier.testTag("grid_button")
+                        modifier = Modifier.size(52.dp).testTag("grid_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.GridOn,
@@ -333,13 +342,13 @@ fun CameraScreen(
                         )
                     }
                     IconButton(
-                        onClick = { viewModel.togglePanel(ActivePanel.SETTINGS) },
-                        modifier = Modifier.testTag("settings_button")
+                        onClick = { viewModel.toggleMoreSheet() },
+                        modifier = Modifier.size(52.dp).testTag("settings_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
                             contentDescription = "Camera settings",
-                            tint = if (state.activeDrawer == ActivePanel.SETTINGS) ShutterGold else IvoryWhite,
+                            tint = if (state.activeDrawer != ActivePanel.NONE) ShutterGold else IvoryWhite,
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -513,8 +522,8 @@ fun CameraScreen(
                     }
                 }
 
-                // Creator Teleprompter Overlay
-                if (state.teleprompter.enabled) {
+                // Creator Teleprompter Overlay (Creator mode only)
+                if (state.mode == CaptureMode.CREATOR && state.teleprompter.enabled) {
                     TeleprompterOverlay(
                         state = state.teleprompter,
                         onTogglePlay = { viewModel.toggleTeleprompterPlay() },
@@ -624,7 +633,7 @@ fun CameraScreen(
                                 )
                             }
                         }
-                        if (state.mode == CaptureMode.CREATOR || state.isVideoLikeMode) {
+                        if (state.mode == CaptureMode.CREATOR) {
                             Surface(
                                 color = if (state.teleprompter.enabled) ShutterGold else GlassPill,
                                 shape = CircleShape,
@@ -698,84 +707,105 @@ fun CameraScreen(
                 }
             }
 
-            // ── EXPANDABLE TOOL DRAWER (Filters, Adjustments, Pro Dials, Portrait, Settings) ──
+            // ── SINGLE TABBED TOOL SHEET ──
             AnimatedVisibility(
                 visible = state.activeDrawer != ActivePanel.NONE,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut()
             ) {
-                when (state.activeDrawer) {
-                    ActivePanel.FILTERS -> FilterStripPanel(
-                        selectedCategory = state.selectedCategory,
-                        activeFilter = state.activeFilter,
-                        intensity = state.filterIntensity,
-                        autoEnhanceHdr = state.autoEnhanceHdr,
-                        customRecipes = state.customRecipes,
-                        onSelectCategory = viewModel::selectCategory,
-                        onSelectFilter = viewModel::selectFilter,
-                        onIntensityChange = viewModel::setFilterIntensity,
-                        onToggleAutoHdr = viewModel::toggleAutoEnhanceHdr,
-                        onSaveRecipe = viewModel::saveCustomRecipe,
-                        onApplyRecipe = viewModel::applyRecipe,
-                        onDeleteRecipe = viewModel::deleteRecipe
-                    )
-                    ActivePanel.ADJUSTMENTS -> AdjustmentsPanel(
-                        adjustments = state.adjustments,
-                        onUpdate = viewModel::updateAdjustments,
-                        onReset = viewModel::resetAdjustments
-                    )
-                    ActivePanel.PRO_DIALS -> ProManualDialsPanel(
-                        manual = state.manualControls,
-                        onUpdateManual = viewModel::updateManualControls,
-                        onSelectWb = viewModel::setWhiteBalancePreset
-                    )
-                    ActivePanel.PORTRAIT -> PortraitControlPanel(
-                        settings = state.portraitSettings,
-                        onApertureChange = viewModel::setPortraitAperture,
-                        onLightingSelect = viewModel::setPortraitLighting,
-                        onToggleSubjectCutout = viewModel::toggleSubjectCutout
-                    )
-                    ActivePanel.SETTINGS -> QuickSettingsPanel(
-                        grid = state.gridOverlay,
-                        aspectRatio = state.aspectRatio,
-                        timer = state.timerOption,
-                        showHorizon = state.showHorizonLevel,
-                        showHistogram = state.showHistogram,
-                        showZebra = state.showZebraClipping,
-                        showSafeZones = state.showSafeZones,
-                        showDateStamp = state.showRetroDateStamp,
-                        isVideoMode = state.isVideoLikeMode,
-                        isSlowMo = state.mode == CaptureMode.SLOMO,
-                        videoQuality = state.videoQuality,
-                        videoFps = state.videoFps,
-                        slowMoSpeed = state.slowMoSpeed,
-                        stabilization = state.stabilizationEnabled,
-                        audioEnabled = state.audioEnabled,
-                        onGridSelect = viewModel::setGrid,
-                        onRatioSelect = viewModel::setAspectRatio,
-                        onTimerSelect = { viewModel.cycleTimer() },
-                        onToggleHorizon = viewModel::toggleHorizonLevel,
-                        onToggleHistogram = viewModel::toggleHistogram,
-                        onToggleZebra = viewModel::toggleZebraClipping,
-                        onToggleSafeZones = viewModel::toggleSafeZones,
-                        onToggleDateStamp = viewModel::toggleDateStamp,
-                        onVideoQualitySelect = viewModel::setVideoQuality,
-                        onVideoFpsSelect = viewModel::setVideoFps,
-                        onSlowMoSpeedSelect = viewModel::setSlowMoSpeed,
-                        onToggleStabilization = viewModel::toggleStabilization,
-                        onToggleAudio = viewModel::toggleAudio
-                    )
-                    else -> Unit
+                val activeTab = if (state.activeDrawer in CAMERA_SHEET_TABS) {
+                    state.activeDrawer
+                } else state.lastSheetTab
+                CameraToolSheet(
+                    selectedTab = activeTab,
+                    onSelectTab = viewModel::setSheetTab,
+                    onImportPhoto = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onClose = viewModel::closePanels
+                ) { tab ->
+                    when (tab) {
+                        ActivePanel.FILTERS -> FilterStripPanel(
+                            selectedCategory = state.selectedCategory,
+                            activeFilter = state.activeFilter,
+                            intensity = state.filterIntensity,
+                            autoEnhanceHdr = state.autoEnhanceHdr,
+                            customRecipes = state.customRecipes,
+                            onSelectCategory = viewModel::selectCategory,
+                            onSelectFilter = viewModel::selectFilter,
+                            onIntensityChange = viewModel::setFilterIntensity,
+                            onToggleAutoHdr = viewModel::toggleAutoEnhanceHdr,
+                            onSaveRecipe = viewModel::saveCustomRecipe,
+                            onApplyRecipe = viewModel::applyRecipe,
+                            onDeleteRecipe = viewModel::deleteRecipe
+                        )
+                        ActivePanel.ADJUSTMENTS -> AdjustmentsPanel(
+                            adjustments = state.adjustments,
+                            onUpdate = viewModel::updateAdjustments,
+                            onReset = viewModel::resetAdjustments
+                        )
+                        ActivePanel.PRO_DIALS -> ProManualDialsPanel(
+                            manual = state.manualControls,
+                            onUpdateManual = viewModel::updateManualControls,
+                            onSelectWb = viewModel::setWhiteBalancePreset
+                        )
+                        ActivePanel.PORTRAIT -> PortraitControlPanel(
+                            settings = state.portraitSettings,
+                            onApertureChange = viewModel::setPortraitAperture,
+                            onLightingSelect = viewModel::setPortraitLighting,
+                            onToggleSubjectCutout = viewModel::toggleSubjectCutout
+                        )
+                        ActivePanel.SETTINGS -> QuickSettingsPanel(
+                            grid = state.gridOverlay,
+                            aspectRatio = state.aspectRatio,
+                            timer = state.timerOption,
+                            showHorizon = state.showHorizonLevel,
+                            showHistogram = state.showHistogram,
+                            showZebra = state.showZebraClipping,
+                            showSafeZones = state.showSafeZones,
+                            showDateStamp = state.showRetroDateStamp,
+                            isVideoMode = state.isVideoLikeMode,
+                            isSlowMo = state.mode == CaptureMode.SLOMO,
+                            videoQuality = state.videoQuality,
+                            videoFps = state.videoFps,
+                            slowMoSpeed = state.slowMoSpeed,
+                            stabilization = state.stabilizationEnabled,
+                            audioEnabled = state.audioEnabled,
+                            onGridSelect = viewModel::setGrid,
+                            onRatioSelect = viewModel::setAspectRatio,
+                            onTimerSelect = { viewModel.cycleTimer() },
+                            onToggleHorizon = viewModel::toggleHorizonLevel,
+                            onToggleHistogram = viewModel::toggleHistogram,
+                            onToggleZebra = viewModel::toggleZebraClipping,
+                            onToggleSafeZones = viewModel::toggleSafeZones,
+                            onToggleDateStamp = viewModel::toggleDateStamp,
+                            onVideoQualitySelect = viewModel::setVideoQuality,
+                            onVideoFpsSelect = viewModel::setVideoFps,
+                            onSlowMoSpeedSelect = viewModel::setSlowMoSpeed,
+                            onToggleStabilization = viewModel::toggleStabilization,
+                            onToggleAudio = viewModel::toggleAudio
+                        )
+                        ActivePanel.EXPORT -> ExportStudioPanel(
+                            options = state.editorExportOptions,
+                            isExporting = state.isExporting,
+                            onUpdateOptions = viewModel::updateEditorExportOptions,
+                            onSave = { viewModel.exportEditedPhoto(shareAfter = false) },
+                            onSaveAndShare = { viewModel.exportEditedPhoto(shareAfter = true) }
+                        )
+                        else -> Unit
+                    }
                 }
             }
 
-            // ── QUICK TOOL STRIP (Filters / Tune / Pro Dials / Import) ──
+            // ── QUICK TOOL ROW (3 aligned buttons) ──
             Row(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp, bottom = 2.dp, start = 12.dp, end = 12.dp)
+                    .padding(top = 8.dp, bottom = 4.dp, start = 12.dp, end = 12.dp)
             ) {
                 ToolToggleChip(
                     label = "FILTERS",
@@ -785,36 +815,27 @@ fun CameraScreen(
                     testTag = "drawer_filters_button"
                 )
                 ToolToggleChip(
-                    label = "TONE",
+                    label = "TUNE",
                     icon = Icons.Rounded.Tune,
                     active = state.activeDrawer == ActivePanel.ADJUSTMENTS,
                     onClick = { viewModel.togglePanel(ActivePanel.ADJUSTMENTS) },
                     testTag = "drawer_tone_button"
                 )
                 ToolToggleChip(
-                    label = "MANUAL",
+                    label = "MORE",
                     icon = Icons.Rounded.AutoAwesome,
-                    active = state.activeDrawer == ActivePanel.PRO_DIALS,
-                    onClick = { viewModel.togglePanel(ActivePanel.PRO_DIALS) },
-                    testTag = "drawer_manual_button"
-                )
-                ToolToggleChip(
-                    label = "EDIT",
-                    icon = Icons.Rounded.PhotoLibrary,
-                    active = false,
-                    onClick = {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    testTag = "import_photo_button"
+                    active = state.activeDrawer != ActivePanel.NONE &&
+                        state.activeDrawer != ActivePanel.FILTERS &&
+                        state.activeDrawer != ActivePanel.ADJUSTMENTS,
+                    onClick = viewModel::toggleMoreSheet,
+                    testTag = "drawer_more_button"
                 )
             }
 
-            // ── MODE CAROUSEL ──
+            // ── COMPACT MODE STRIP ──
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -822,31 +843,18 @@ fun CameraScreen(
             ) {
                 items(CaptureMode.entries) { mode ->
                     val selected = state.mode == mode
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Text(
+                        text = mode.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) ShutterGold else SilverLabel,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        letterSpacing = 1.sp,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clickable { viewModel.selectMode(mode) }
-                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .padding(horizontal = 4.dp)
                             .testTag("mode_${mode.name.lowercase()}")
-                    ) {
-                        Text(
-                            text = mode.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) ShutterGold else SilverLabel,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            letterSpacing = 1.2.sp
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(4.dp)
-                                .background(
-                                    if (selected) ShutterGold else Color.Transparent,
-                                    CircleShape
-                                )
-                        )
-                    }
+                    )
                 }
             }
 
@@ -857,7 +865,7 @@ fun CameraScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 // Gallery Thumbnail Preview
                 Box(
@@ -1014,6 +1022,7 @@ private fun ZoomStopRow(
                         .clip(CircleShape)
                         .background(if (active) ShutterGold else Color.Transparent)
                         .clickable { onSelectZoom(ratio) }
+                        .testTag("zoom_${label.replace("×", "x")}")
                 ) {
                     Text(
                         text = if (active) "${String.format(Locale.US, "%.0f", currentZoom.coerceAtLeast(1f))}×" else label,
@@ -1024,37 +1033,6 @@ private fun ZoomStopRow(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun TopBadgePill(
-    text: String,
-    active: Boolean,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    Surface(
-        color = if (active) ShutterGold else GlassPill,
-        shape = RoundedCornerShape(999.dp),
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(999.dp))
-            .border(
-                width = 0.6.dp,
-                color = if (active) ShutterGold else HairlineBorder,
-                shape = RoundedCornerShape(999.dp)
-            )
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (active) ObsidianBlack else IvoryWhite,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-        )
     }
 }
 
@@ -1106,7 +1084,7 @@ private fun ToolToggleChip(
         color = if (active) ShutterGold.copy(alpha = 0.18f) else Color.Transparent,
         shape = RoundedCornerShape(999.dp),
         modifier = Modifier
-            .minimumInteractiveComponentSize()
+            .height(52.dp)
             .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
